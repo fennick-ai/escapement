@@ -1,0 +1,73 @@
+// Levels for Escapement
+(function(root){
+const DAY=86400;
+function fmtDur(s){s=Math.abs(s);if(s<1)return (s*1000).toFixed(0)+' ms';if(s<120)return s.toFixed(1)+' s';if(s<7200)return (s/60).toFixed(1)+' min';if(s<172800)return (s/3600).toFixed(1)+' h';return (s/DAY).toFixed(1)+' days';}
+const GEAR=[
+ {id:'hands',name:'Hour and minute hands',target:12,stages:1,p:[6,16],w:[24,120],
+  brief:'The hour hand goes round once while the minute hand goes round twelve times. One stage of gearing, minute pinion to hour wheel: make 12 to 1.',
+  tip:'Reduction = wheel teeth ÷ pinion teeth. Chain stages by multiplying. Pinions are the small ones (6 to 16 teeth), wheels the big ones.',
+  unit:(e)=>e<1e-11?'Exact. The hands agree.':'Hands wrong by '+fmtDur(e*12*3600)+' per hour-hand turn'},
+ {id:'seconds',name:'Seconds to minutes',target:60,stages:2,p:[6,16],w:[24,96],
+  brief:'The seconds hand must turn 60 times for every turn of the minute hand. No wheel here is bigger than 96 teeth, so one stage cannot do it. Use two.',
+  tip:'60 = 6 × 10 = 7.5 × 8 = 5 × 12. A pinion of 8 on a 60-tooth wheel makes 7.5. Stages multiply, so split the target.',
+  unit:(e)=>e<1e-11?'Exact.':'Seconds hand off by '+fmtDur(e*3600)+' per hour'},
+ {id:'going',name:'The going train',target:720,stages:3,p:[6,16],w:[24,100],
+  brief:'From the escape wheel (1 turn a minute) to the hour hand: 720 to 1. Three stages. Many different answers work. Find one that is exactly 720.',
+  tip:'Factor the target: 720 = 8 × 9 × 10. Then ask what wheel and pinion make each factor.',
+  unit:(e)=>e<1e-11?'Exact.':'Clock gains or loses '+fmtDur(e*DAY)+' per day'},
+ {id:'moon',name:'The moon-phase disc',target:29.530588,stages:2,p:[6,16],w:[24,120],
+  brief:'A synodic month, new moon to new moon, is 29.530588 days. Your day wheel turns once a day. Gear a moon disc to it so it turns once per lunation. Exactness is impossible (the ratio is not a neat fraction), so the closest drift wins.',
+  tip:'Continued fractions give the best rational approximations: 59/2 is the famous one. Try the Studio to see the convergents.',
+  unit:(e)=>'Moon drifts by '+fmtDur(e*365.25*DAY)+' per year; a whole day out after '+(e>0?(1/e/12.37).toFixed(0):'∞')+' years'},
+ {id:'year',name:'The calendar year',target:365.2422,stages:3,p:[6,16],w:[24,120],
+  brief:'The tropical year is 365.2422 days. Your day wheel drives a year wheel. Three stages. How many years until it slips a day?',
+  tip:'365.2422 ≈ 365 + 31/128 ≈ 365 + 8/33. The Gregorian calendar uses 365.2425.',
+  unit:(e)=>(e>1e-12?'Slips a day after '+(1/e/365.25).toFixed(0)+' years':'Exact')},
+ {id:'venus',name:'Venus',target:224.701,stages:2,p:[6,16],w:[24,120],
+  brief:'Venus goes round the Sun every 224.701 days. A planetarium needs a gear that turns once for 224.701 turns of the day wheel. Two stages only.',
+  tip:'There is a limit to how fine two stages can get. Look at which wheels are free.',
+  unit:(e)=>'Venus off by '+(e*360).toFixed(3)+'° per orbit'},
+ {id:'mars',name:'Mars',target:686.98,stages:3,p:[6,16],w:[24,120],
+  brief:'Mars: 686.98 days per orbit. Three stages.',tip:'Aim for three factors near 8.8 each: 8.8³ ≈ 681.',
+  unit:(e)=>'Mars off by '+(e*360).toFixed(3)+'° per orbit'},
+ {id:'jupiter',name:'Jupiter',target:4332.589,stages:3,p:[6,16],w:[24,120],
+  brief:'Jupiter takes 4332.589 days. Three stages with these wheels. This one is tight.',tip:'You need each stage near 16.3.',
+  unit:(e)=>'Jupiter off by '+(e*360).toFixed(3)+'° per orbit'},
+ {id:'saturn',name:'Saturn',target:10759.22,stages:4,p:[6,16],w:[24,100],
+  brief:'Saturn: 10759.22 days, four stages. The search space is huge.',tip:'About 10.2 per stage.',
+  unit:(e)=>'Saturn off by '+(e*360).toFixed(3)+'° per orbit'},
+ {id:'metonic',name:'The Antikythera Metonic dial',target:254/19,stages:2,p:[8,40],w:[20,127],
+  brief:'On the Antikythera Mechanism (about 100 BC) a gear of 127 teeth helps turn the Metonic dial: 254/19 turns. 254 = 2 × 127, and 127 is prime, so the 127-tooth wheel is needed. Find the exact ratio: 254/19 = 13.3684…',
+  tip:'254/19 = (127 ÷ something) × (something ÷ 19). Look for a stage that carries the 127 and a stage that carries the 19.',
+  unit:(e)=>(e<1e-11?'Exact: the same arithmetic the Greeks cut in bronze':'Not exact: a prime factor is missing')}
+];
+const BENCH=[
+ {id:'rating',name:'The rating nut',kind:'rate',intro:'A pendulum clock is regulated by its bob. Screw the rating nut up and the bob rises: shorter pendulum, faster beat. One turn moves the bob 0.5 mm. Set the clock so it keeps time: within ±0.2 s/day for three stars.',
+  controls:['nut'],cfg:{room:'cellar',esc:'deadbeat',drive:'weight',rodDown:'invar',bob:'lead',sealed:1013},nutStart:3.4,
+  stars:[5,1,0.2],metric:'mean',tip:'1 mm of bob height is about 43 s/day. A clock with a long pendulum is slow.'},
+ {id:'cayenne',name:'Richer in Cayenne (1672)',kind:'places',intro:'In 1672 Jean Richer took a Paris pendulum clock to Cayenne, French Guiana, and found it lost 2½ minutes a day. Gravity there is weaker. Rate the clock at each station (it starts rated for Paris), so that it keeps time everywhere to within ±1 s/day.',
+  controls:['nut','place'],cfg:{room:'cellar',esc:'deadbeat',drive:'weight',rodDown:'invar',bob:'lead',sealed:1013},
+  places:[{n:'Paris',lat:48.85,alt:60},{n:'Cayenne',lat:4.94,alt:5},{n:'Quito (2850 m)',lat:-0.2,alt:2850},{n:'Spitsbergen',lat:78.2,alt:10}],
+  stars:[6,1,0.25],metric:'mean',tip:'g varies about 0.5% from pole to equator, so a clock loses about 3.7 minutes a day when moved from the pole to the equator. Altitude lowers g too.'},
+ {id:'gridiron',name:'The gridiron',kind:'wander',intro:'Metals grow in heat. An unheated shed swings through 0–20 °C and a steel pendulum rod lengthens, so the clock loses in summer. Harrison’s gridiron (1726) pairs rods of two metals so one grows down while the other grows up. Choose the metals and the length of the up-rods (fraction of the down-rod stack). Get the wander under 0.2 s/day.',
+  controls:['rodDown','rodUp','f'],cfg:{room:'shed',esc:'riefler',drive:'remont',bob:'lead',sealed:1013,autoRate:1,rodDown:'steel'},stars:[2.0,0.6,0.2],metric:'sd',
+  tip:'Net expansion = (αdown − f·αup)/(1−f). Zero when f = αdown/αup. The preview shows the net α in ppm per kelvin.'},
+ {id:'mercury',name:'Graham’s mercury jar',kind:'wander',intro:'George Graham (1726) filled the bob with mercury. Mercury expands 15 times more than steel and its level rises, lifting the centre of the bob and shortening the pendulum just as the rod lengthens. How tall a column of mercury cancels your rod? Try other rods too.',
+  controls:['rodDown','hg'],cfg:{room:'shed',esc:'riefler',drive:'remont',bob:'lead',sealed:1013,autoRate:1,rodDown:'steel'},stars:[2.0,0.6,0.2],metric:'sd',
+  tip:'Rod growth per K = α·L, with L ≈ 994 mm. Mercury lifts the centre of mass by half the column’s growth: 181e-6 × h ÷ 2 × (mercury share ≈ 0.85).'},
+ {id:'circular',name:'Circular error',kind:'wander',intro:'A pendulum swinging in an arc is slower than one swinging a hair. That is circular error: Huygens knew it, so the clockmaker wants a small arc and a steady one. The mainspring drives the clock; it pulls hard when freshly wound and weakly after a week. Choose the escapement. Wander under 0.8 s/day.',
+  controls:['esc'],cfg:{room:'cellar',drive:'spring',rodDown:'invar',bob:'lead',sealed:1013,autoRate:1,esc:'verge'},stars:[15,3,0.8],metric:'sd',
+  tip:'Rate change ≈ 5400 × (change in A²) s/day, with A the half-arc in radians. Halve the arc and the error is a quarter.'},
+ {id:'drive',name:'Fusée and remontoire',kind:'wander',intro:'You have a dead-beat escapement. What pushes it? A hanging weight is steady, but a clock on a ship or in a pocket cannot hang a weight; a mainspring is portable but weak at the end of its run. A fusée (cone and chain) cures it. Choose the drive: wander under 0.15 s/day.',
+  controls:['drive'],cfg:{room:'cellar',esc:'deadbeat',rodDown:'invar',bob:'lead',sealed:1013,autoRate:1,drive:'spring'},stars:[1.5,0.3,0.15],metric:'sd',
+  tip:'The escapement decides how strongly amplitude follows the drive force: dead-beat is gentler than the anchor, but not immune.'},
+ {id:'barometer',name:'Weight of the air',kind:'wander',intro:'Air buoys up the bob like water on a cork; when the barometer falls the clock gains. A big dense bob feels it less. You may put the clock in a sealed case, or fit an aneroid compensator that adds a counter-effect (1.0 cancels it exactly). Wander under 0.08 s/day.',
+  controls:['bob','sealed','aneroid'],cfg:{room:'cellar',esc:'riefler',drive:'remont',rodDown:'invar',autoRate:1,bob:'deal'},stars:[0.8,0.2,0.08],metric:'sd',
+  tip:'Rate effect ≈ 0.8 × (air density ÷ bob density) × 86400 s/day. Densities: pine 500, brass 8500, lead 11340 kg/m³.'},
+ {id:'observatory',name:'The observatory regulator',kind:'wander',intro:'The final bench: everything together. A workshop swings through 3–20 °C, the air pressure wanders, and the astronomer wants the sky timed to a tenth of a second. Build the clock: rod, jar or gridiron, escapement, drive, bob, case. Wander under 0.1 s/day for the top star.',
+  controls:['rodDown','rodUp','f','hg','esc','drive','bob','sealed','aneroid'],cfg:{room:'workshop',autoRate:1,esc:'anchor',drive:'spring',rodDown:'steel',bob:'brass'},stars:[2.0,0.4,0.1],metric:'sd',
+  tip:'Fix the largest term first. The trace shows where the error comes from.'}
+];
+root.ESC_LEVELS={GEAR,BENCH,fmtDur};
+if(typeof module!=='undefined')module.exports=root.ESC_LEVELS;
+})(typeof window!=='undefined'?window:globalThis);
