@@ -125,5 +125,30 @@ E.simulate=function(cfg,days){days=days||365;const W=E.weather(cfg.room||'parlou
   return {rate,amp,cum,dm,mean:m,sd,maxDev:mx,maxDay,aeff,L0,g,W,days,cumEnd:cum[N-1],maxCum:cum.reduce((a,b)=>Math.max(a,Math.abs(b)),0)};
 };
 E.cumMaxOf=function(res){return res.maxCum;};
+
+// ---------- the chronometer (balance wheel and hairspring) ----------
+E.SPRINGS={
+  steel:{n:'Blued steel',e:-2.4e-4,a:11.5e-6,note:'Cheap, but weakens 0.024% per degree.'},
+  gold:{n:'Gold alloy (Earnshaw)',e:-4.0e-4,a:14e-6,note:'Soft: even worse in the heat.'},
+  glass:{n:'Glass (Arnold)',e:-1.5e-4,a:8e-6,note:'Brittle, steady.'},
+  palladium:{n:'Palladium alloy',e:-1.1e-4,a:11.8e-6,note:'Dennison and Frodsham tried it.'},
+  elinvar:{n:'Elinvar (1920)',e:-0.2e-4,a:7e-6,note:'Guillaume’s nickel steel: its stiffness hardly changes with heat.'}
+};
+E.RIMS={brass:{n:'Brass rim',a:18.9e-6},steel:{n:'Steel rim',a:11.5e-6},alu:{n:'Aluminium rim',a:23.1e-6},invar:{n:'Invar rim',a:1.2e-6}};
+// 81-day voyage Portsmouth to Jamaica; rated at 10 C on the quay. cfg: rim, spring, comp (cut-balance units; 1 cancels a steel spring)
+E.voyage=function(cfg,days){days=days||81;const N=days*24;const sp=E.SPRINGS[cfg.spring||'steel'],rim=E.RIMS[cfg.rim||'brass'];const rnd=E.rng(cfg.seed||11);
+  function gauss(){return Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(2*Math.PI*rnd());}
+  const T=new Float64Array(N),rate=new Float64Array(N),cum=new Float64Array(N);const T0=10;let tn=0,c=0,mx=0;
+  const kap=1.2e-4,comp=cfg.comp||0;
+  for(let i=0;i<N;i++){const d=i/24;if(i%24===0)tn=0.85*tn+0.5*gauss();
+    T[i]=T0+17*(1-Math.exp(-d/18))+1.2*Math.sin(2*Math.PI*((i%24)-10)/24)+tn;
+    const dt=T[i]-T0;
+    const lin=rim.a-0.5*(sp.e+3*sp.a)-kap*comp;
+    const quad=5.8e-9*comp;
+    const lin0=0; // rated at T0
+    const rel=lin*dt+quad*dt*dt;
+    rate[i]=-86400*rel; // slow when the period lengthens
+    c+=rate[i]/24;cum[i]=c;if(Math.abs(c)>mx)mx=Math.abs(c);}
+  return {T,rate,cum,maxCum:mx,endCum:c,N,days,lin:rim.a-0.5*(sp.e+3*sp.a)-kap*comp};};
 root.ESC_CORE=E;if(typeof module!=='undefined')module.exports=E;
 })(typeof window!=='undefined'?window:globalThis);

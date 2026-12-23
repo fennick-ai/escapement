@@ -43,8 +43,8 @@ function home(){
   view.append(el('h2',{class:'sec'},'The Regulator Bench ',el('span',{class:'dim sm'},'pendulum physics, a year at a time')));
   const g2=el('div',{class:'cards'});
   LV.BENCH.forEach((lv,i)=>{const done=save.bench[lv.id]||0;
-    g2.append(el('a',{class:'card'+(done?' done':''),href:'#bench/'+i},el('div',{class:'thumb'},el('div',{class:'brief'},['Δt','g','α','Hg','θ²','F','p','★'][i]||'⌛')),
-      el('div',{class:'cn'},(i+1)+'. '+lv.name),el('div',{class:'cs'},lv.kind==='wander'?'wander under '+lv.stars[2]+' s/day':'rate within ±'+lv.stars[2]+' s/day'),stars(done)));});
+    g2.append(el('a',{class:'card'+(done?' done':''),href:'#bench/'+i},el('div',{class:'thumb'},el('div',{class:'brief'},['Δt','g','α','Hg','θ²','F','p','°E','★'][i]||'⌛')),
+      el('div',{class:'cn'},(i+1)+'. '+lv.name),el('div',{class:'cs'},lv.kind==='voyage'?'drift under '+lv.stars[2]+' s':lv.kind==='wander'?'wander under '+lv.stars[2]+' s/day':'rate within ±'+lv.stars[2]+' s/day'),stars(done)));});
   view.append(g2);
   view.append(el('p',{class:'dim center sm'},tot+' stars of '+(LV.GEAR.length+LV.BENCH.length)*3+'. ',el('a',{href:'#studio'},'Studio: solve any ratio'),' · ',el('a',{href:'#bench/sandbox'},'Regulator sandbox')));
 }
@@ -107,7 +107,7 @@ function gearLevel(idx){
 // ===================================================== BENCH
 const CTRL_HELP={};
 function benchLevel(key){
-  const sandbox=key==='sandbox';const idx=sandbox?7:+key;const lv=LV.BENCH[idx];if(!lv)return notFound();
+  const sandbox=key==='sandbox';const idx=sandbox?LV.BENCH.length-1:+key;const lv=LV.BENCH[idx];if(!lv)return notFound();
   view.innerHTML='';
   const L=sandbox?{...lv,id:'sandbox',name:'Regulator sandbox',kind:'wander',intro:'Everything unlocked. Change anything; the year-long trace updates.',controls:['room','lat','alt','rodDown','rodUp','f','hg','esc','drive','bob','sealed','aneroid']}:lv;
   const cfg={...lv.cfg,seed:7};let turns=0;const nutTurns={};let place=0;
@@ -125,9 +125,10 @@ function benchLevel(key){
   function recompute(){
     if(lv.kind==='rate'){res=E.simulate(cfgNow(),30);}
     else if(lv.kind==='places'){placeRes=lv.places.map((p,i)=>E.simulate({...cfg,lat:p.lat,alt:p.alt,nut:-0.5*nutTurns[i]},14));res=placeRes[place];}
+    else if(lv.kind==='voyage'){res=E.voyage(cfg);}
     else res=E.simulate(cfgNow());
     paint();}
-  function value(){if(lv.kind==='rate')return Math.abs(res.mean);if(lv.kind==='places')return Math.max(...placeRes.map(r=>Math.abs(r.mean)));return res.sd;}
+  function value(){if(lv.kind==='rate')return Math.abs(res.mean);if(lv.kind==='places')return Math.max(...placeRes.map(r=>Math.abs(r.mean)));if(lv.kind==='voyage')return res.maxCum;return res.sd;}
   function starsNow(){const v=value();return v<=L.stars[2]?3:v<=L.stars[1]?2:v<=L.stars[0]?1:0;}
   function paint(){
     const c=cfgNow();stat.innerHTML='';meter.innerHTML='';
@@ -135,13 +136,19 @@ function benchLevel(key){
     if(lv.kind==='rate'||lv.kind==='places'){stat.append(el('span',{class:'stat '+(Math.abs(res.mean)<L.stars[2]?'good':'warn')},'rate '+(res.mean>=0?'+':'')+res.mean.toFixed(2)+' s/day ('+(res.mean>0?'gaining':'losing')+')'));
       if(lv.kind==='places')placeRes.forEach((r,i)=>stat.append(el('span',{class:'stat '+(Math.abs(r.mean)<=L.stars[2]?'good':'')},lv.places[i].n.split(' (')[0]+' '+(r.mean>=0?'+':'')+r.mean.toFixed(2))));
       stat.append(el('span',{class:'stat'},'g = '+res.g.toFixed(4)+' m/s²'));
+    }else if(lv.kind==='voyage'){
+      stat.append(el('span',{class:'stat '+(res.maxCum<=L.stars[2]?'good':'warn')},'worst drift '+res.maxCum.toFixed(1)+' s'),el('span',{class:'stat'},'at Jamaica '+(res.endCum>=0?'+':'')+res.endCum.toFixed(1)+' s ('+(Math.abs(res.endCum)/240).toFixed(2)+'° of longitude)'),el('span',{class:'stat'},'rate/K '+(-res.lin*86400).toFixed(2)+' s/day'));
     }else{
       stat.append(el('span',{class:'stat '+(res.sd<=L.stars[2]?'good':'warn')},'wander σ '+res.sd.toFixed(3)+' s/day'),el('span',{class:'stat'},'worst drift '+res.maxCum.toFixed(1)+' s'),
         el('span',{class:'stat'},'net expansion '+(res.aeff*1e6-((c.hg||0)*0.5*181e-6*0.85/(res.L0)*1e6)).toFixed(2)+' ppm/K'),el('span',{class:'stat'},'arc ±'+(E.ESC[c.esc].arc*180/Math.PI).toFixed(1)+'°'));}
     meter.append(stars(st),el('span',{class:'dim sm'},'  thresholds: '+L.stars.map((x,i)=>(i+1)+(i?' stars':' star')+' ≤ '+x).join(' · ')));
     // charts
     const xl=B.MONTHS;
-    if(lv.kind==='wander'){
+    if(lv.kind==='voyage'){
+      B.chart(cv1,[{y:res.cum,color:'#a8352b'}],{ylabel:'clock error, s',h:190,xlabels:[[0,'Portsmouth'],[res.N*0.5,'day 40'],[res.N-1,'Jamaica ']],band:L.stars[2]});
+      B.chart(cv2,[{y:res.rate,color:'#3d6a9b'}],{ylabel:'rate, s/day',h:170,xlabels:[]});
+      B.chart(cv3,[{y:res.T,color:'#c0701a'}],{ylabel:'cabin °C',h:130,xlabels:[]});
+    }else if(lv.kind==='wander'){
       B.chart(cv1,[{y:res.cum,color:'#a8352b'}],{ylabel:'clock error, s',xlabels:xl,h:190});
       B.chart(cv2,[{y:res.dm,color:'#3d6a9b',scale:24}],{ylabel:'daily rate, s/day',xlabels:xl,xmax:res.dm.length*24,band:L.stars[2],h:170});
       const Tn=Float64Array.from(res.W.T);const Pn=Float64Array.from(res.W.P,(p)=>(p-1013)/3);
@@ -172,6 +179,9 @@ function benchLevel(key){
     function sync(){r.value=get();num.value=get().toFixed(2);out.textContent='= '+(0.5*get()).toFixed(2)+' mm up';}
     if(lv.kind==='places')ctl.append(row('Station',el('div',{class:'tabs'},...lv.places.map((p,i)=>el('button',{class:'btn sm'+(i===place?' on':''),onclick:e=>{place=i;res=placeRes[i];[...e.target.parentNode.children].forEach((b,j)=>b.classList.toggle('on',j===i));sync();recompute();}},p.n)))));
     ctl.append(row('Rating nut',el('span',{class:'sl'},mk(-1),mk(-0.1),mk(-0.01),r,mk(0.01),mk(0.1),mk(1),num,out),'Turns of the nut: positive raises the bob (shorter pendulum, faster). 0.5 mm a turn.'));sync();}
+  if(C.includes('rim')){const s=el('select',{onchange:e=>{cfg.rim=e.target.value;recompute();}});for(const k in E.RIMS)s.append(el('option',{value:k,selected:cfg.rim===k},E.RIMS[k].n+'  α='+(E.RIMS[k].a*1e6).toFixed(1)));ctl.append(row('Balance rim',s));}
+  if(C.includes('spring')){const m={};for(const k in E.SPRINGS)m[k]={n:E.SPRINGS[k].n,note:E.SPRINGS[k].note+' (stiffness '+(E.SPRINGS[k].e*1e4).toFixed(1)+'e-4 per K)'};ctl.append(row('Hairspring',radio(m,'spring')));}
+  if(C.includes('comp'))ctl.append(row('Cut balance',slider('comp',0,2,0.005,v=>v.toFixed(2),()=>cfg.comp||0,v=>cfg.comp=v),'A bimetallic rim that bends inward when hot. 1.00 cancels a steel spring’s drift at first order; it leaves a small middle-temperature error.'));
   if(C.includes('rodDown'))ctl.append(row('Rod',matSelect('rodDown')));
   if(C.includes('rodUp'))ctl.append(row('Up-rods',matSelect('rodUp',true),'The rising rods, hung from a cross-bar. They lift the bob as they grow.'));
   if(C.includes('f')){ctl.append(row('Up-rod length',slider('f',0,0.9,0.005,v=>(v*100).toFixed(1)+'% of the stack',()=>cfg.f||0,v=>{cfg.f=v;if(!cfg.rodUp){cfg.rodUp='brass';}})));}
@@ -184,25 +194,25 @@ function benchLevel(key){
   // layout
   const head=el('div',{class:'lvhead'},el('a',{class:'back',href:'#home'},'← all levels'),el('h2',null,sandbox?'Regulator sandbox':(idx+1)+'. '+L.name),el('p',null,L.intro));
   const hintB=el('div',{class:'hintbox'});
-  const left=el('div',{class:'left'},el('div',{class:'card2'},el('h3',null,'The clock'),cvClock,el('div',{class:'cap'},'Pendulum, anchor and escape wheel at true tempo (2 s period, 30-tooth wheel). Press the speaker for tick-tock.')),
-    el('div',{class:'card2'},el('h3',null,lv.kind==='wander'?'A year on the shelf':'Running'),stat,cv1,cv2,lv.kind==='wander'?cv3:null,el('div',{class:'cap'},lv.kind==='wander'?'Top: accumulated time error (clock rated once on average). Middle: daily rate, green band = three-star limit. Bottom: temperature and pressure.':'Time error of the clock over the test run, and its rate.')));
+  const left=el('div',{class:'left'},el('div',{class:'card2'},el('h3',null,lv.kind==='voyage'?'The chronometer':'The clock'),cvClock,el('div',{class:'cap'},lv.kind==='voyage'?'Balance wheel and hairspring (drawn at a calmer pace than the real 2.5 Hz).':'Pendulum, anchor and escape wheel at true tempo (2 s period, 30-tooth wheel). Press the speaker for tick-tock.')),
+    el('div',{class:'card2'},el('h3',null,lv.kind==='wander'?'A year on the shelf':lv.kind==='voyage'?'81 days at sea':'Running'),stat,cv1,cv2,lv.kind==='wander'||lv.kind==='voyage'?cv3:null,el('div',{class:'cap'},lv.kind==='voyage'?'Top: accumulated error since the quay (green band = top-star limit). Middle: rate. Bottom: cabin temperature.':lv.kind==='wander'?'Top: accumulated time error (clock rated once on average). Middle: daily rate, green band = three-star limit. Bottom: temperature and pressure.':'Time error of the clock over the test run, and its rate.')));
   const right=el('div',{class:'side'},el('div',{class:'card2'},el('h3',null,'Controls'),ctl),el('div',{class:'card2 status'},el('h3',null,'Result'),meter,sandbox?null:el('div',{class:'btns'},el('button',{class:'btn big',onclick:submit},'Report to the Astronomer Royal'))),
     el('div',{class:'card2'},el('h3',null,'Hint'),el('div',{class:'how'},L.tip)));
   view.append(head,el('div',{class:'lvgrid'},left,right));
   recompute();
   // animation
   let alive=true,t0=performance.now(),lastBeat=-1;
-  (function loop(now){if(!alive)return;const t=(now-t0)/1000;const c=cfgNow();const A0=res.amp[Math.min(res.amp.length-1,Math.floor(t/3))]||E.ESC[c.esc||'anchor'].arc;
-    B.drawClock(cvClock,c,{A:E.ESC[c.esc||'anchor'].arc*Math.pow(E.DRIVE[c.drive||'weight'].f(0),E.ESC[c.esc||'anchor'].s),T:2},t);
-    const beat=Math.floor(t);if(beat!==lastBeat){lastBeat=beat;if(A.on&&document.visibilityState==='visible')(beat%2?A.tock:A.tick)();}
+  (function loop(now){if(!alive)return;const t=(now-t0)/1000;const c=cfgNow();
+    if(lv.kind==='voyage')B.drawBalance(cvClock,cfg,t);else B.drawClock(cvClock,c,{A:E.ESC[c.esc||'anchor'].arc*Math.pow(E.DRIVE[c.drive||'weight'].f(0),E.ESC[c.esc||'anchor'].s),T:2},t);
+    const beat=Math.floor(t);if(beat!==lastBeat&&lv.kind!=='voyage'){lastBeat=beat;if(A.on&&document.visibilityState==='visible')(beat%2?A.tock:A.tick)();}
     requestAnimationFrame(loop);})(performance.now());
   cleanup=()=>{alive=false;};
   function submit(){const st=starsNow();if(st>(save.bench[lv.id]||0)){save.bench[lv.id]=st;persist();}A[st>=2?'good':'bad']();
     const next=idx+1<LV.BENCH.length?'#bench/'+(idx+1):'#home';
     const v=value();
     modal([el('h2',null,st===3?'Beautifully regulated':st?'Within tolerance':'Not good enough'),el('div',{class:'bigstars'},stars(st)),
-      el('p',null,(lv.kind==='wander'?'Wander σ = '+v.toFixed(3):'Worst rate error = '+v.toFixed(2))+' s/day.'),
-      el('p',{class:'dim sm'},st<3?'Next star at ≤ '+L.stars[st]+' s/day.':'The top star is yours.'),
+      el('p',null,(lv.kind==='wander'?'Wander σ = '+v.toFixed(3)+' s/day.':lv.kind==='voyage'?'Worst drift at sea = '+v.toFixed(1)+' s.':'Worst rate error = '+v.toFixed(2)+' s/day.')),
+      el('p',{class:'dim sm'},st<3?'Next star at ≤ '+L.stars[st]+(lv.kind==='voyage'?' s.':' s/day.'):'The top star is yours.'),
       el('div',{class:'btns'},el('button',{class:'btn',onclick:closeModal},'Keep tuning'),st>0?el('a',{class:'btn big',href:next,onclick:closeModal},idx+1<LV.BENCH.length?'Next':'Home'):null)]);}
   dbg.bench={cfg,res:()=>res,recompute,setTurns:(v)=>{if(lv.kind==='places')nutTurns[place]=v;else turns=v;recompute();},nutTurns,turns:()=>turns,submit,setPlace:(i)=>{place=i;recompute();},value,starsNow};
 }

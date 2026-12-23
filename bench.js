@@ -66,6 +66,25 @@ function drawClock(cv,cfg,state,t){
   // sealed case glass
   if(cfg.sealed){g.strokeStyle='#8ac4ff66';g.lineWidth=3;g.strokeRect(x0+4,10,cw-8,H-20);}
   return pang;}
+
+function drawBalance(cv,cfg,t){const {g,W,H}=setup(cv,cv._h||340);g.fillStyle='#17110c';g.fillRect(0,0,W,H);
+  const cx=W/2,cy=H/2,R=Math.min(W,H)*0.36;const ang=Math.sin(t*2.2)*1.9;
+  g.fillStyle='#2a2016';g.beginPath();g.arc(cx,cy,R*1.25,0,TAU);g.fill();g.strokeStyle='#6b4a2a';g.lineWidth=3;g.stroke();
+  // hairspring: spiral whose tightness follows angle
+  g.strokeStyle='#8fb4d8';g.lineWidth=1.3;g.beginPath();const turns=11;
+  for(let i=0;i<=turns*60;i++){const u=i/(turns*60);const r=R*0.1+u*R*0.62;const th=u*turns*TAU+ang*(1-u)*0.35;const x=cx+r*Math.cos(th),y=cy+r*Math.sin(th);if(i===0)g.moveTo(x,y);else g.lineTo(x,y);}
+  g.stroke();
+  // balance wheel
+  g.save();g.translate(cx,cy);g.rotate(ang);
+  const rimc=cfg.rim==='steel'?'#8d9aa5':cfg.rim==='alu'?'#cfd3d6':cfg.rim==='invar'?'#b4bcc2':'#d3a53a';
+  g.lineWidth=R*0.12;g.strokeStyle=rimc;
+  const comp=cfg.comp||0;
+  // cut rim: two arcs with gaps, free ends move inwards with comp
+  for(const s of [0,Math.PI]){g.beginPath();g.arc(0,0,R*(0.98-0.04*comp*0),s+0.2,s+Math.PI-0.2);g.stroke();
+    const ex=s+Math.PI-0.2;g.fillStyle='#e8c35c';g.beginPath();g.arc(Math.cos(ex)*R*(0.98-0.12*Math.min(2,comp)),Math.sin(ex)*R*(0.98-0.12*Math.min(2,comp)),R*0.08,0,TAU);g.fill();}
+  g.strokeStyle='#cfa23a';g.lineWidth=R*0.07;g.beginPath();g.moveTo(-R*0.95,0);g.lineTo(R*0.95,0);g.stroke();
+  g.fillStyle='#3a2a1c';g.beginPath();g.arc(0,0,R*0.09,0,TAU);g.fill();g.restore();
+  g.fillStyle='#c8b78f';g.font='12px Georgia';g.textAlign='center';g.fillText('balance wheel, '+(E.RIMS[cfg.rim||'brass'].n.toLowerCase())+' · '+E.SPRINGS[cfg.spring||'steel'].n+' · cut balance '+(cfg.comp||0).toFixed(2),cx,H-16);}
 // ---------- charts ----------
 function niceStep(range,n){const raw=range/n;const p=Math.pow(10,Math.floor(Math.log10(raw)));const f=raw/p;return (f<1.5?1:f<3?2:f<7?5:10)*p;}
 function chart(cv,series,o){
@@ -91,5 +110,5 @@ function chart(cv,series,o){
   g.save();g.translate(12,T+(H-T-B)/2);g.rotate(-Math.PI/2);g.textAlign='center';g.fillStyle='#7a6347';g.fillText(o.ylabel||'',0,0);g.restore();
   return {X,Y,y0,y1};}
 const MONTHS=[[0,'Jan'],[31*24,'Feb'],[59*24,'Mar'],[90*24,'Apr'],[120*24,'May'],[151*24,'Jun'],[181*24,'Jul'],[212*24,'Aug'],[243*24,'Sep'],[273*24,'Oct'],[304*24,'Nov'],[334*24,'Dec']];
-root.EBench={drawClock,chart,MONTHS,MATCOL,setup};
+root.EBench={drawBalance,drawClock,chart,MONTHS,MATCOL,setup};
 })(window);
